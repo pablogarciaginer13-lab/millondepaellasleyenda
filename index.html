@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Paella Legends: Camino a Ademuz</title>
+<audio id="music" loop>
+<source src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_c8b0f4f4f7.mp3?filename=spanish-festival-112193.mp3" type="audio/mpeg">
+</audio>
+<audio id="selectSfx" preload="auto">
+<source src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_5d4c2b7a1a.mp3?filename=arcade-ui-6-183102.mp3" type="audio/mpeg">
+</audio>
+<style>
+*{
+  margin:0;
+  padding:0;
+  box-sizing:border-box;
+  touch-action:none;
+  user-select:none;
+}
+body{
+  overflow:hidden;
+  background:#111;
+  font-family:'Courier New', monospace;
+image-rendering:pixelated;
+}
+canvas{
+  background:linear-gradient(#6ec6ff,#b8ecff);
+  display:block;
+}
+#ui{
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  z-index:5;
+}
+.button{
+  position:absolute;
+  width:80px;
+  height:80px;
+  border-radius:50%;
+  background:rgba(255,255,255,0.15);
+  border:3px solid rgba(255,255,255,0.5);
+  color:white;
+  font-size:14px;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  pointer-events:auto;
+}
+#left{left:20px;bottom:30px;}
+#right{left:120px;bottom:30px;}
+#jump{right:20px;bottom:130px;background:#4caf50;}
+#shoot{right:120px;bottom:30px;background:#ff9800;}
+#fire{right:20px;bottom:30px;background:#f44336;}
+#storyBox{
+  position:absolute;
+  inset:0;
+  background:rgba(0,0,0,0.9);
+  color:white;
+  overflow:auto;
+  padding:20px;
+  display:none;
+  pointer-events:auto;
+  z-index:20;
+}
+#menu{
+  position:absolute;
+  inset:0;
+  background:linear-gradient(#2b1055,#7597de);
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  gap:20px;
+  color:white;
+  z-index:30;
+}
+.charBtn{
+  padding:20px;
+  width:280px;
+  font-size:24px;
+  border:none;
+  border-radius:20px;
+  background:white;
+  color:black;
+}
+</style>
+</head>
+<body>
+
+<div id="menu" style="pointer-events:auto;">
+  <h1 style="font-size:48px;text-shadow:4px 4px #000">🕹️ PAELLA LEGENDS 🕹️</h1>
+  <h2>Camino a Ademuz</h2>
+
+  <div style="display:flex;gap:30px;flex-wrap:wrap;justify-content:center;align-items:center;max-width:1000px;">
+
+    <div id="pechuCard" onclick="previewCharacter('pechu')" ontouchstart="previewCharacter('pechu')" style="background:rgba(255,255,255,0.15);padding:20px;border-radius:25px;text-align:center;width:320px;cursor:pointer;border:4px solid gold;pointer-events:auto;">
+      <div style="font-size:140px;filter:drop-shadow(0 0 12px gold)">🧑‍🍳</div>
+      <h2>Tito Pechu</h2>
+      <p>Maestro del arroz y guardián del socarrat.</p>
+    </div>
+
+    <div id="borniCard" onclick="previewCharacter('borni')" ontouchstart="previewCharacter('borni')" style="background:rgba(255,255,255,0.15);padding:20px;border-radius:25px;text-align:center;width:320px;cursor:pointer;border:4px solid red;pointer-events:auto;">
+      <div style="font-size:140px;filter:drop-shadow(0 0 12px red)">🧔‍🔥</div>
+      <h2>El Borní</h2>
+      <p>Domador de brasas y señor de las llamas.</p>
+    </div>
+
+  </div>
+</div>
+
+<div id="storyBox" style="pointer-events:auto;"></div>
+
+<canvas id="game" style="position:absolute;inset:0;z-index:1"></canvas>
+
+<div id="ui">
+  <div class="button" id="left">◀</div>
+  <div class="button" id="right">▶</div>
+  <div class="button" id="jump">⬆</div>
+  <div class="button" id="shoot">🥘</div>
+  <div class="button" id="fire">🔥</div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+canvas.width = innerWidth;
+canvas.height = innerHeight;
+
+let gameStarted=false;
+let currentCharacter='';
+let level=1;
+let skipLevelReady=false;
+
+const controls={left:false,right:false,jump:false,shoot:false,fire:false};
+
+const ingredientsCollected=[];
+const allIngredients=['arroz','pollo','conejo','garrofo','tomate','aceite'];
+
+const player={
+ x:100,
+ y:300,
+ w:50,
+ h:70,
+ vx:0,
+ vy:0,
+ speed:5,
+ jump:14,
+ grounded:false,
+ hearts:10,
+ color:'orange',
+ backpackAnim:0
+};
+
+const projectiles=[];
+const enemies=[];
+const ingredients=[];
+const pickups=[];
+
+const particles=[];
+
+let coins=0;
+let worldName='Barracas de la Ribera';
+
+const platforms=[
+ {x:0,y:canvas.height-100,w:3000,h:100},
+ {x:350,y:420,w:200,h:30},
+ {x:700,y:340,w:220,h:30},
+ {x:1050,y:270,w:220,h:30},
+ {x:1450,y:360,w:220,h:30},
+ {x:1800,y:260,w:220,h:30}
+];
+
+function spawnEnemies(){
+ enemies.length=0;
+ for(let i=0;i<4+level;i++){
+   enemies.push({
+     x:600+i*260,
+     y:220+Math.random()*200,
+     w:70,
+     h:60,
+     hp:2+level,
+     dir:Math.random()>0.5?1:-1,
+     type:'langosta'
+   });
+ }
+
+ enemies.push({
+   x:2200,
+   y:180,
+   w:160,
+   h:160,
+   hp:25+level*2,
+   boss:true,
+   dir:-1,
+   type:'boss'
+ });
+});
+ }
+
+ if(level%3===0){
+   enemies.push({
+     x:1600,
+     y:250,
+     w:120,
+     h:120,
+     hp:20,
+     boss:true,
+     dir:-1
+   });
+ }
+}
+
+function spawnIngredients(){
+ ingredients.length=0;
+ if(ingredientsCollected.length<allIngredients.length){
+   const item=allIngredients[ingredientsCollected.length];
+   ingredients.push({
+     x:700,
+     y:250,
+     type:item
+   });
+ }
+}
+
+function previewCharacter(name){
+ const sfx=document.getElementById('selectSfx');
+ if(sfx){
+   sfx.currentTime=0;
+   sfx.play().catch(()=>{});
+ }
+ currentCharacter=name;
+ document.getElementById('menu').style.display='none';
+ const box=document.getElementById('storyBox');
+ box.style.display='block';
+
+ let story='';
+
+ if(name==='pechu'){
+   player.color='gold';
+   story=`
+   <div style="display:flex;flex-direction:column;align-items:center;text-align:center;">
+   <div style="font-size:220px;filter:drop-shadow(0 0 40px yellow)">🧑‍🍳</div>
+   <h1>Tito Pechu</h1>
+   <p style="max-width:900px;font-size:20px;line-height:1.5">
+   En un rincón soleado de la Ribera Alta nació Tito Pechu, hijo de paelleros y nieto de fuego.
+   Desde niño, su vida giraba en torno al arroz, el caldo y el garrofó.
+   Su abuela, Paqui la Socarrat, le enseñó que la paella no se cocina: se respeta.
+   Recorrió toda la Comunidad Valenciana perfeccionando el arroz perfecto.
+   Ahora lucha contra la invasión de las paellas congeladas y las langostas africanas mutantes.
+   </p>
+   </div>`;
+ }else{
+   player.color='red';
+   story=`
+   <div style="display:flex;flex-direction:column;align-items:center;text-align:center;">
+   <div style="font-size:220px;filter:drop-shadow(0 0 40px red)">🧔‍🔥</div>
+   <h1>El Borní</h1>
+   <p style="max-width:900px;font-size:20px;line-height:1.5">
+   El Borní nació entre humo, brasas y leña.
+   Desde pequeño dominó el fuego como nadie.
+   Podía escuchar las llamas y controlar el calor exacto de una paella.
+   Tras descubrir una conspiración industrial y una plaga de langostas africanas,
+   juró defender la auténtica cocina valenciana.
+   </p>
+   </div>`;
+ }
+
+ story += `<br><div style="text-align:center"><button onclick="startGame()" style="padding:20px;font-size:24px;border-radius:20px">🔥 EMPEZAR AVENTURA 🔥</button></div>`;
+
+ box.innerHTML=story;
+}
+
+function startGame(){
+ document.getElementById('storyBox').style.display='none';
+ document.getElementById('music').play();
+ gameStarted=true;
+ spawnEnemies();
+ spawnIngredients();
+ gameLoop();
+}
+
+function shoot(type){
+ projectiles.push({
+   x:player.x+player.w,
+   y:player.y+30,
+   w:20,
+   h:20,
+   speed: type==='fire'?10:7,
+   type
+ });
+}
+
+function nextLevel(){
+ level++;
+ player.x=100;
+ player.y=300;
+
+ const worlds=[
+  'Barracas de la Ribera',
+  'Sueca Pixelada',
+  'Las Brasas Oscuras',
+  'La Albufera Mutante',
+  'El Reino Congelado',
+  'Ademuz Final'
+ ];
+
+ worldName=worlds[Math.min(level-1,worlds.length-1)];
+
+ spawnEnemies();
+ spawnIngredients();
+}
+
+function update(){
+ player.vx=0;
+
+ if(controls.left) player.vx=-player.speed;
+ if(controls.right) player.vx=player.speed;
+
+ player.x+=player.vx;
+ player.vy+=0.7;
+ player.y+=player.vy;
+
+ player.grounded=false;
+
+ platforms.forEach(p=>{
+   if(player.x+player.w > p.x &&
+      player.x < p.x+p.w &&
+      player.y+player.h < p.y+20 &&
+      player.y+player.h+player.vy >= p.y){
+
+      player.y=p.y-player.h;
+      player.vy=0;
+      player.grounded=true;
+   }
+ });
+
+ enemies.forEach(enemy=>{
+   enemy.x += enemy.dir*2;
+
+   if(enemy.x<0 || enemy.x>2200) enemy.dir*=-1;
+
+   if(collide(player,enemy)){
+     player.hearts-=0.01;
+   }
+ });
+
+ projectiles.forEach((p,pi)=>{
+   p.x+=p.speed;
+
+   enemies.forEach((e,ei)=>{
+     if(collide(p,e)){
+       e.hp--;
+       projectiles.splice(pi,1);
+
+       if(e.hp<=0){
+         enemies.splice(ei,1);
+         pickups.push({x:e.x,y:e.y});
+
+ for(let i=0;i<10;i++){
+   particles.push({
+     x:e.x,
+     y:e.y,
+     vx:(Math.random()-0.5)*6,
+     vy:(Math.random()-0.5)*6,
+     life:40
+   });
+ }
+
+ coins+=5;
+       }
+     }
+   });
+ });
+
+ pickups.forEach((p,i)=>{
+   if(collide(player,{x:p.x,y:p.y,w:30,h:30})){
+     player.hearts=Math.min(10,player.hearts+0.5);
+     pickups.splice(i,1);
+   }
+ });
+
+ ingredients.forEach((ing,i)=>{
+   if(collide(player,{x:ing.x,y:ing.y,w:40,h:40})){
+     ingredientsCollected.push(ing.type);
+     player.backpackAnim=60;
+     ingredients.splice(i,1);
+
+     if(ingredientsCollected.length===allIngredients.length){
+       skipLevelReady=true;
+     }
+   }
+ });
+
+ if(player.x>2400){
+   nextLevel();
+ }
+
+ if(skipLevelReady && level>1){
+   level++;
+   skipLevelReady=false;
+ }
+}
+
+function draw(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+
+ const sky=ctx.createLinearGradient(0,0,0,canvas.height);
+ sky.addColorStop(0,'#0d1b4c');
+ sky.addColorStop(1,'#ff9800');
+ ctx.fillStyle=sky;
+ ctx.fillRect(0,0,canvas.width,canvas.height);
+
+ for(let i=0;i<50;i++){
+   ctx.fillStyle='white';
+   ctx.fillRect((i*97)%canvas.width,(i*53)%canvas.height,2,2);
+ }
+
+ ctx.fillStyle='#2e7d32';
+ ctx.fillRect(0,canvas.height-100,canvas.width,100);
+
+ if(currentCharacter==='pechu'){
+  ctx.fillStyle='#fdd835';
+  ctx.fillRect(player.x+10,player.y,30,20);
+  ctx.fillStyle='#5d4037';
+  ctx.fillRect(player.x+15,player.y+20,20,30);
+  ctx.fillStyle='#ffcc80';
+  ctx.fillRect(player.x+10,player.y+50,10,20);
+  ctx.fillRect(player.x+30,player.y+50,10,20);
+}else{
+  ctx.fillStyle='#d32f2f';
+  ctx.fillRect(player.x+10,player.y,30,20);
+  ctx.fillStyle='#212121';
+  ctx.fillRect(player.x+15,player.y+20,20,30);
+  ctx.fillStyle='#ffab91';
+  ctx.fillRect(player.x+10,player.y+50,10,20);
+  ctx.fillRect(player.x+30,player.y+50,10,20);
+}
+
+platforms.forEach(p=>{
+ ctx.fillStyle='#795548';
+ ctx.fillRect(p.x,p.y,p.w,p.h);
+
+ ctx.fillStyle='#5d4037';
+ for(let i=0;i<p.w;i+=40){
+   ctx.fillRect(p.x+i,p.y,20,p.h);
+ }
+});
+
+ if(player.backpackAnim>0){
+   ctx.fillStyle='yellow';
+   ctx.font='30px Arial';
+   ctx.fillText('🎒 + ingrediente',player.x-20,player.y-20);
+   player.backpackAnim--;
+ }
+
+ enemies.forEach(e=>{
+   if(e.boss){
+     ctx.font='120px Arial';
+     ctx.fillText('🦞',e.x,e.y+120);
+
+     ctx.fillStyle='red';
+     ctx.fillRect(e.x,e.y-20,160,15);
+
+     ctx.fillStyle='lime';
+     ctx.fillRect(e.x,e.y-20,e.hp*4,15);
+
+     ctx.fillStyle='white';
+     ctx.font='20px Courier New';
+     ctx.fillText('REINA LANGOSTA',e.x,e.y-30);
+   }else{
+     ctx.font='60px Arial';
+     ctx.fillText('🦞',e.x,e.y+50);
+
+     ctx.fillStyle='red';
+     ctx.fillRect(e.x,e.y+60,50,6);
+
+     ctx.fillStyle='lime';
+     ctx.fillRect(e.x,e.y+60,e.hp*10,6);
+   }
+});
+
+ projectiles.forEach(p=>{
+   ctx.fillStyle=p.type==='fire'?'red':'orange';
+   ctx.beginPath();
+   ctx.arc(p.x,p.y,10,0,Math.PI*2);
+   ctx.fill();
+ });
+
+ pickups.forEach(p=>{
+   ctx.font='28px Arial';
+   ctx.fillText('🥘',p.x,p.y);
+ });
+
+ ingredients.forEach(i=>{
+   ctx.font='30px Arial';
+   ctx.fillText('🧄',i.x,i.y);
+ });
+
+ particles.forEach((p,i)=>{
+ ctx.fillStyle='orange';
+ ctx.fillRect(p.x,p.y,6,6);
+ p.x+=p.vx;
+ p.y+=p.vy;
+ p.life--;
+ if(p.life<=0) particles.splice(i,1);
+});
+
+ctx.fillStyle='yellow';
+ctx.font='26px Courier New';
+ctx.fillText('➡ ADEMUZ: '+Math.max(0,6-level)+' niveles',canvas.width-320,40);
+
+drawHUD();
+}
+
+function drawHUD(){
+ ctx.fillStyle='rgba(0,0,0,0.5)';
+ ctx.fillRect(10,10,420,120);
+
+ ctx.fillStyle='white';
+ ctx.font='20px Courier New';
+ ctx.fillText('Nivel: '+level,20,40);
+ ctx.fillText(worldName,20,65);
+ ctx.fillText('Monedas: '+coins,20,90);
+
+ let hearts='';
+ for(let i=0;i<Math.floor(player.hearts);i++) hearts+='❤️';
+ ctx.fillText(hearts,20,115);
+
+ ctx.fillText('Ingredientes: '+ingredientsCollected.length+'/'+allIngredients.length,20,140);
+
+ if(skipLevelReady){
+   ctx.fillStyle='yellow';
+   ctx.fillText('🔥 SUPERPAELLA LISTA 🔥',400,40);
+ }
+}
+
+function collide(a,b){
+ return a.x < b.x+b.w &&
+        a.x+a.w > b.x &&
+        a.y < b.y+b.h &&
+        a.y+a.h > b.y;
+}
+
+function gameLoop(){
+ if(!gameStarted)return;
+
+ update();
+ draw();
+
+ requestAnimationFrame(gameLoop);
+}
+
+window.addEventListener('resize',()=>{
+ canvas.width=innerWidth;
+ canvas.height=innerHeight;
+});
+
+function bindButton(id,key){
+ const btn=document.getElementById(id);
+
+ const activate=(e)=>{
+   e.preventDefault();
+   controls[key]=true;
+
+   if(key==='shoot') shoot('paella');
+   if(key==='fire') shoot('fire');
+
+   if(key==='jump' && player.grounded){
+     player.vy=-player.jump;
+     player.grounded=false;
+   }
+ };
+
+ const deactivate=(e)=>{
+   e.preventDefault();
+   controls[key]=false;
+ };
+
+ btn.addEventListener('touchstart',activate);
+ btn.addEventListener('touchend',deactivate);
+ btn.addEventListener('mousedown',activate);
+ btn.addEventListener('mouseup',deactivate);
+}
+
+bindButton('left','left');
+bindButton('right','right');
+bindButton('jump','jump');
+bindButton('shoot','shoot');
+bindButton('fire','fire');
+
+window.addEventListener('keydown',e=>{
+ if(e.key==='a') controls.left=true;
+ if(e.key==='d') controls.right=true;
+
+ if(e.key==='w' && player.grounded){
+   player.vy=-player.jump;
+ }
+
+ if(e.key==='j') shoot('paella');
+ if(e.key==='k') shoot('fire');
+});
+
+window.addEventListener('keyup',e=>{
+ if(e.key==='a') controls.left=false;
+ if(e.key==='d') controls.right=false;
+});
+
+function setupCharacterSelection(){
+ // disabled: using inline onclick for reliability
+};
+
+   element.onclick=openCharacter;
+   element.ontouchstart=openCharacter;
+   element.onmousedown=openCharacter;
+
+   element.addEventListener('mouseenter',()=>{
+     element.style.transform='scale(1.05)';
+     element.style.transition='0.2s';
+   });
+
+   element.addEventListener('mouseleave',()=>{
+     element.style.transform='scale(1)';
+   });
+ };
+
+ addPress(pechu,'pechu');
+ addPress(borni,'borni');
+}
+
+setTimeout(()=>{
+  setupCharacterSelection();
+
+  document.getElementById('pechuCard').style.pointerEvents='auto';
+  document.getElementById('borniCard').style.pointerEvents='auto';
+},100);
+
+</script>
+</body>
+</html>
